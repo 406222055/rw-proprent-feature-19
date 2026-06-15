@@ -129,6 +129,21 @@ function getSummary(store) {
   };
 }
 
+function validateExtraFees(extraFees) {
+  if (!extraFees) return [];
+  if (!Array.isArray(extraFees)) {
+    throw badRequest('附加费用格式不正确');
+  }
+  return extraFees.map((fee, index) => {
+    const name = String(fee.name || '').trim();
+    if (!name) {
+      throw badRequest(`第 ${index + 1} 项附加费用名称不能为空`);
+    }
+    const amount = toNumber(fee.amount, `第 ${index + 1} 项附加费用金额`);
+    return { name, amount };
+  });
+}
+
 function createProp(store, payload) {
   const prop = {
     id: makeId('prop'),
@@ -163,6 +178,15 @@ function createRental(store, payload) {
     throw badRequest('至少选择一个道具');
   }
 
+  const validatedExtraFees = validateExtraFees(payload.extraFees);
+  const extraFees = validatedExtraFees.map((fee) => ({
+    id: makeId('fee'),
+    name: fee.name,
+    amount: fee.amount,
+    createdAt: new Date().toISOString()
+  }));
+  const extraFeesTotal = extraFees.reduce((sum, fee) => sum + fee.amount, 0);
+
   const rental = {
     id: makeId('rental'),
     orderNo: `RO${new Date().toISOString().slice(0, 10).replaceAll('-', '')}${String(store.rentals.length + 1).padStart(3, '0')}`,
@@ -176,11 +200,14 @@ function createRental(store, payload) {
     rentTotal: 0,
     depositTotal: 0,
     compensationTotal: 0,
+    extraFeesTotal,
+    grandTotal: 0,
     paidTotal: 0,
     note: String(payload.note || '').trim(),
     createdAt: new Date().toISOString(),
     returnedAt: null,
-    items: []
+    items: [],
+    extraFees
   };
 
   for (const requestItem of requestItems) {
@@ -219,7 +246,31 @@ function createRental(store, payload) {
     });
   }
 
+  rental.grandTotal = rental.rentTotal + rental.extraFeesTotal;
+
   store.rentals.unshift(rental);
+  return rental;
+}
+
+function addExtraFee(store, rentalId, payload) {
+  const rental = store.rentals.find((item) => item.id === rentalId);
+  if (!rental) {
+    throw notFound('租赁单不存在');
+  }
+
+  const validatedExtraFees = validateExtraFees(payload.extraFees);
+  const now = new Date().toISOString();
+  const newFees = validatedExtraFees.map((fee) => ({
+    id: makeId('fee'),
+    name: fee.name,
+    amount: fee.amount,
+    createdAt: now
+  }));
+
+  rental.extraFees = [...rental.extraFees, ...newFees];
+  rental.extraFeesTotal = rental.extraFees.reduce((sum, fee) => sum + fee.amount, 0);
+  rental.grandTotal = rental.rentTotal + rental.extraFeesTotal;
+
   return rental;
 }
 
@@ -267,6 +318,7 @@ function returnRental(store, rentalId, payload) {
   rental.compensationTotal = compensationTotal;
   rental.paidTotal = toNumber(payload.paidTotal || 0, 'paidTotal');
   rental.returnedAt = new Date().toISOString();
+  rental.grandTotal = rental.rentTotal + rental.extraFeesTotal;
   return rental;
 }
 
@@ -300,6 +352,13 @@ async function handleApi(req, res, pathname) {
   const returnMatch = pathname.match(/^\/api\/rentals\/([^/]+)\/return$/);
   if (method === 'POST' && returnMatch) {
     const rental = returnRental(store, returnMatch[1], await readBody(req));
+    await writeStore(store);
+    return sendJson(res, 200, enrichRental(rental, store.props));
+  }
+
+  const extraFeeMatch = pathname.match(/^\/api\/rentals\/([^/]+)\/extra-fees$/);
+  if (method === 'POST' && extraFeeMatch) {
+    const rental = addExtraFee(store, extraFeeMatch[1], await readBody(req));
     await writeStore(store);
     return sendJson(res, 200, enrichRental(rental, store.props));
   }

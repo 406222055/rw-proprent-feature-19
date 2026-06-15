@@ -109,6 +109,16 @@
                   <div class="subhead">选择道具</div>
                   <div id="rentalPropPicker" class="picker-grid"></div>
                 </div>
+                <div class="wide extra-fees-section">
+                  <div class="section-header">
+                    <div class="subhead">附加费用</div>
+                    <button type="button" class="secondary-action" id="addExtraFeeBtn">+ 添加费用项</button>
+                  </div>
+                  <div id="extraFeesList" class="extra-fees-list"></div>
+                  <div class="fee-summary">
+                    <span>附加费用合计：<span class="money" id="extraFeesTotalDisplay">¥0</span></span>
+                  </div>
+                </div>
                 <button type="submit" class="primary-action wide">生成租赁单</button>
               </form>
             </section>
@@ -133,6 +143,36 @@
     </div>
 
     <div id="toast" class="toast" role="status"></div>
+
+    <div class="modal-overlay" id="rentalDetailModal">
+      <div class="modal" id="rentalDetailContent">
+        <div class="modal-actions">
+          <button type="button" class="secondary-action" id="printRentalBtn">打印订单</button>
+          <button type="button" class="secondary-action" id="closeModalBtn">关闭</button>
+        </div>
+        <div id="rentalDetailBody"></div>
+      </div>
+    </div>
+
+    <div class="print-view" id="printView">
+      <div class="print-header">
+        <h1>影视道具租赁单</h1>
+        <div class="print-meta" id="printMeta"></div>
+      </div>
+      <div class="print-content" id="printContent"></div>
+      <div class="print-footer">
+        <div class="print-signature">
+          <span>承租方签字：</span>
+          <span class="signature-line"></span>
+        </div>
+        <div class="print-signature">
+          <span>出租方签字：</span>
+          <span class="signature-line"></span>
+        </div>
+        <div class="print-date" id="printDate"></div>
+      </div>
+    </div>
+
     <script src="./app.js" type="module"></script>
   </body>
 </html>

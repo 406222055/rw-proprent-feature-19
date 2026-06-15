@@ -9,7 +9,7 @@
       "dailyRate": 260,
       "deposit": 2000,
       "stockTotal": 2,
-      "stockAvailable": 2,
+      "stockAvailable": 1,
       "conditionNote": "外壳做旧，镜头盖可拆",
       "status": "available",
       "createdAt": "2026-06-15T00:00:00.000Z"
@@ -23,7 +23,7 @@
       "dailyRate": 180,
       "deposit": 900,
       "stockTotal": 4,
-      "stockAvailable": 4,
+      "stockAvailable": 2,
       "conditionNote": "椅背左侧有轻微划痕",
       "status": "available",
       "createdAt": "2026-06-15T00:00:00.000Z"
@@ -43,5 +43,76 @@
       "createdAt": "2026-06-15T00:00:00.000Z"
     }
   ],
-  "rentals": []
+  "rentals": [
+    {
+      "id": "rental-mqeyabc3-9n1dwq",
+      "orderNo": "RO20260615001",
+      "crewName": "测试剧组",
+      "contactName": "张三",
+      "contactPhone": "13800000001",
+      "sceneName": "测试场景",
+      "startDate": "2026-06-15",
+      "endDate": "2026-06-17",
+      "status": "rented",
+      "rentTotal": 1860,
+      "depositTotal": 3800,
+      "compensationTotal": 0,
+      "extraFeesTotal": 1900,
+      "grandTotal": 3760,
+      "paidTotal": 0,
+      "note": "测试备注",
+      "createdAt": "2026-06-15T08:27:45.507Z",
+      "returnedAt": null,
+      "items": [
+        {
+          "id": "item-mqeyabc3-vbjojc",
+          "propId": "prop-camera-01",
+          "propName": "复古手持摄影机",
+          "quantity": 1,
+          "dailyRate": 260,
+          "deposit": 2000,
+          "days": 3,
+          "rentAmount": 780,
+          "depositAmount": 2000,
+          "returnCondition": "",
+          "damageLevel": "none",
+          "compensationAmount": 0
+        },
+        {
+          "id": "item-mqeyabc3-n6hb8e",
+          "propId": "prop-chair-01",
+          "propName": "欧式雕花扶手椅",
+          "quantity": 2,
+          "dailyRate": 180,
+          "deposit": 900,
+          "days": 3,
+          "rentAmount": 1080,
+          "depositAmount": 1800,
+          "returnCondition": "",
+          "damageLevel": "none",
+          "compensationAmount": 0
+        }
+      ],
+      "extraFees": [
+        {
+          "id": "fee-mqeyabc3-6iv9iy",
+          "name": "运输费",
+          "amount": 500,
+          "createdAt": "2026-06-15T08:27:45.507Z"
+        },
+        {
+          "id": "fee-mqeyabc3-92h2k4",
+          "name": "布景协助",
+          "amount": 800,
+          "createdAt": "2026-06-15T08:27:45.507Z"
+        },
+        {
+          "id": "fee-mqeybejf-u6iwxu",
+          "name": "夜间场务费",
+          "amount": 600,
+          "createdAt": "2026-06-15T08:28:36.315Z"
+        }
+      ]
+    }
+  ]
 }

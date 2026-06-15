@@ -30,6 +30,14 @@ const api = {
       body: JSON.stringify(payload)
     });
     return parseResponse(response);
+  },
+  async addExtraFee(rentalId, extraFees) {
+    const response = await fetch(`/api/rentals/${rentalId}/extra-fees`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ extraFees })
+    });
+    return parseResponse(response);
   }
 };
 
@@ -53,6 +61,96 @@ function toast(message) {
   toast.timer = window.setTimeout(() => target.classList.remove('show'), 2400);
 }
 
+function createExtraFeeRow(index = 0, readonly = false, name = '', amount = '') {
+  const row = document.createElement('div');
+  row.className = 'extra-fee-row';
+  row.dataset.index = index;
+  row.innerHTML = `
+    <input type="text" class="fee-name" placeholder="费用名称（如：运输费）" value="${name}" ${readonly ? 'readonly' : ''} />
+    <input type="number" class="fee-amount" placeholder="金额" min="0" value="${amount}" ${readonly ? 'readonly' : ''} />
+    ${!readonly ? '<button type="button" class="danger-action remove-fee-btn">删除</button>' : ''}
+  `;
+  return row;
+}
+
+function renderExtraFeesList() {
+  const list = document.querySelector('#extraFeesList');
+  list.innerHTML = '';
+  const rows = list.querySelectorAll('.extra-fee-row');
+  if (rows.length === 0) {
+    const row = createExtraFeeRow(0);
+    list.appendChild(row);
+  }
+  updateExtraFeesTotal();
+}
+
+function addExtraFeeRow() {
+  const list = document.querySelector('#extraFeesList');
+  const currentRows = list.querySelectorAll('.extra-fee-row');
+  const newIndex = currentRows.length;
+  const row = createExtraFeeRow(newIndex);
+  list.appendChild(row);
+  bindExtraFeeRowEvents(row);
+  updateExtraFeesTotal();
+}
+
+function removeExtraFeeRow(event) {
+  const row = event.currentTarget.closest('.extra-fee-row');
+  row.remove();
+  updateExtraFeesTotal();
+}
+
+function updateExtraFeesTotal() {
+  const list = document.querySelector('#extraFeesList');
+  const amountInputs = list.querySelectorAll('.fee-amount');
+  let total = 0;
+  amountInputs.forEach((input) => {
+    const value = Number(input.value) || 0;
+    total += value;
+  });
+  document.querySelector('#extraFeesTotalDisplay').textContent = money(total);
+}
+
+function collectExtraFees() {
+  const list = document.querySelector('#extraFeesList');
+  const rows = list.querySelectorAll('.extra-fee-row');
+  const fees = [];
+  rows.forEach((row) => {
+    const name = row.querySelector('.fee-name').value.trim();
+    const amount = Number(row.querySelector('.fee-amount').value) || 0;
+    if (name && amount > 0) {
+      fees.push({ name, amount });
+    }
+  });
+  return fees;
+}
+
+function bindExtraFeeRowEvents(row) {
+  const removeBtn = row.querySelector('.remove-fee-btn');
+  if (removeBtn) {
+    removeBtn.addEventListener('click', removeExtraFeeRow);
+  }
+  const amountInput = row.querySelector('.fee-amount');
+  if (amountInput) {
+    amountInput.addEventListener('input', updateExtraFeesTotal);
+  }
+}
+
+function bindExtraFeesEvents() {
+  document.querySelector('#addExtraFeeBtn').addEventListener('click', addExtraFeeRow);
+  const list = document.querySelector('#extraFeesList');
+  list.addEventListener('click', (event) => {
+    if (event.target.classList.contains('remove-fee-btn')) {
+      removeExtraFeeRow(event);
+    }
+  });
+  list.addEventListener('input', (event) => {
+    if (event.target.classList.contains('fee-amount')) {
+      updateExtraFeesTotal();
+    }
+  });
+}
+
 async function loadData() {
   const [summary, props, rentals] = await Promise.all([
     api.get('/api/summary'),
@@ -71,6 +169,7 @@ function renderAll() {
   renderStockAlerts();
   renderProps();
   renderRentalPicker();
+  renderExtraFeesList();
   renderRentals();
   renderReturns();
 }
@@ -161,11 +260,12 @@ function renderRentalPicker() {
 }
 
 function renderRentals() {
-  document.querySelector('#rentalCards').innerHTML = state.rentals.length
+  const container = document.querySelector('#rentalCards');
+  container.innerHTML = state.rentals.length
     ? state.rentals
         .map(
           (rental) => `
-      <article class="rental-card">
+      <article class="rental-card" data-rental-id="${rental.id}">
         <header>
           <div>
             <strong>${rental.orderNo}</strong>
@@ -176,12 +276,23 @@ function renderRentals() {
         <div class="line-list">
           <span>${rental.startDate} 至 ${rental.endDate}</span>
           <span>${rental.items.map((item) => `${item.propName} x${item.quantity}`).join('，')}</span>
-          <span>租金 <span class="money">${money(rental.rentTotal)}</span>，押金 <span class="money">${money(rental.depositTotal)}</span>，赔付 <span class="money">${money(rental.compensationTotal)}</span></span>
+          <span>租金 <span class="money">${money(rental.rentTotal)}</span>，附加费 <span class="money">${money(rental.extraFeesTotal || 0)}</span>，合计 <span class="money">${money(rental.grandTotal || rental.rentTotal)}</span></span>
+          <span>押金 <span class="money">${money(rental.depositTotal)}</span>，赔付 <span class="money">${money(rental.compensationTotal)}</span></span>
+        </div>
+        <div class="card-actions">
+          <button type="button" class="secondary-action view-detail-btn">查看详情</button>
         </div>
       </article>`
         )
         .join('')
     : '<div class="empty">暂无租赁单</div>';
+
+  container.querySelectorAll('.rental-card').forEach((card) => {
+    card.querySelector('.view-detail-btn').addEventListener('click', () => {
+      const rentalId = card.dataset.rentalId;
+      showRentalDetail(rentalId);
+    });
+  });
 }
 
 function renderReturns() {
@@ -262,9 +373,12 @@ async function handleRentalSubmit(event) {
   payload.items = [...document.querySelectorAll('#rentalPropPicker input')]
     .map((input) => ({ propId: input.dataset.propId, quantity: Number(input.value) }))
     .filter((item) => item.quantity > 0);
+  payload.extraFees = collectExtraFees();
 
   await api.post('/api/rentals', payload);
   form.reset();
+  document.querySelector('#extraFeesList').innerHTML = '';
+  renderExtraFeesList();
   toast('租赁单已生成，库存已占用');
   await loadData();
 }
@@ -286,6 +400,290 @@ async function handleReturnSubmit(event) {
   await loadData();
 }
 
+function showRentalDetail(rentalId) {
+  const rental = state.rentals.find((r) => r.id === rentalId);
+  if (!rental) return;
+
+  const isReturned = rental.status === 'returned';
+  const extraFees = rental.extraFees || [];
+
+  const detailHtml = `
+    <div class="detail-section">
+      <h2>订单信息</h2>
+      <div class="detail-grid">
+        <div><span class="detail-label">订单号：</span><strong>${rental.orderNo}</strong></div>
+        <div><span class="detail-label">状态：</span><span class="tag ${isReturned ? '' : 'warn'}">${isReturned ? '已归还' : '租借中'}</span></div>
+        <div><span class="detail-label">剧组：</span>${rental.crewName}</div>
+        <div><span class="detail-label">场景：</span>${rental.sceneName}</div>
+        <div><span class="detail-label">联系人：</span>${rental.contactName}</div>
+        <div><span class="detail-label">电话：</span>${rental.contactPhone}</div>
+        <div><span class="detail-label">开始日期：</span>${rental.startDate}</div>
+        <div><span class="detail-label">结束日期：</span>${rental.endDate}</div>
+      </div>
+    </div>
+
+    <div class="detail-section">
+      <h3>租赁道具</h3>
+      <table class="detail-table">
+        <thead>
+          <tr>
+            <th>道具名称</th>
+            <th>数量</th>
+            <th>日租金</th>
+            <th>租期(天)</th>
+            <th>租金小计</th>
+            <th>押金</th>
+            ${isReturned ? '<th>损耗</th><th>赔付</th>' : ''}
+          </tr>
+        </thead>
+        <tbody>
+          ${rental.items
+            .map(
+              (item) => `
+            <tr>
+              <td>${item.propName}</td>
+              <td>${item.quantity}</td>
+              <td>${money(item.dailyRate)}</td>
+              <td>${item.days}</td>
+              <td>${money(item.rentAmount)}</td>
+              <td>${money(item.depositAmount)}</td>
+              ${isReturned ? `<td>${damageLabels[item.damageLevel] || '无损'}</td><td>${money(item.compensationAmount)}</td>` : ''}
+            </tr>
+          `
+            )
+            .join('')}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="detail-section">
+      <div class="section-header">
+        <h3>附加费用</h3>
+        <button type="button" class="secondary-action" id="appendExtraFeeBtn">+ 追加费用</button>
+      </div>
+      ${
+        extraFees.length
+          ? `
+        <table class="detail-table">
+          <thead>
+            <tr>
+              <th>费用名称</th>
+              <th>金额</th>
+              <th>添加时间</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${extraFees
+              .map(
+                (fee) => `
+              <tr>
+                <td>${fee.name}</td>
+                <td>${money(fee.amount)}</td>
+                <td>${new Date(fee.createdAt).toLocaleString('zh-CN')}</td>
+              </tr>
+            `
+              )
+              .join('')}
+          </tbody>
+        </table>
+        <div class="detail-total">
+          <span>附加费用合计：<strong class="money">${money(rental.extraFeesTotal)}</strong></span>
+        </div>
+      `
+          : '<div class="empty">暂无附加费用</div>'
+      }
+      <div id="appendExtraFeeForm" class="append-fee-form" style="display: none;">
+        <div class="extra-fee-row">
+          <input type="text" class="fee-name" placeholder="费用名称（如：运输费）" />
+          <input type="number" class="fee-amount" placeholder="金额" min="0" />
+          <button type="button" class="primary-action" id="confirmAppendFeeBtn">确认添加</button>
+          <button type="button" class="secondary-action" id="cancelAppendFeeBtn">取消</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="detail-section">
+      <h3>费用合计</h3>
+      <div class="fee-breakdown">
+        <div><span>租金合计：</span><span class="money">${money(rental.rentTotal)}</span></div>
+        <div><span>附加费用合计：</span><span class="money">${money(rental.extraFeesTotal || 0)}</span></div>
+        <div class="grand-total"><span>订单总计：</span><strong class="money">${money(rental.grandTotal || rental.rentTotal)}</strong></div>
+        <div><span>押金合计：</span><span class="money">${money(rental.depositTotal)}</span></div>
+        ${isReturned ? `<div><span>赔付合计：</span><span class="money">${money(rental.compensationTotal)}</span></div>` : ''}
+      </div>
+    </div>
+
+    ${
+      rental.note
+        ? `
+    <div class="detail-section">
+      <h3>备注</h3>
+      <p>${rental.note}</p>
+    </div>
+    `
+        : ''
+    }
+  `;
+
+  document.querySelector('#rentalDetailBody').innerHTML = detailHtml;
+  document.querySelector('#rentalDetailModal').classList.add('active');
+
+  document.querySelector('#printRentalBtn').onclick = () => printRental(rentalId);
+
+  const appendBtn = document.querySelector('#appendExtraFeeBtn');
+  if (appendBtn) {
+    appendBtn.onclick = () => {
+      document.querySelector('#appendExtraFeeForm').style.display = 'block';
+    };
+  }
+
+  const cancelBtn = document.querySelector('#cancelAppendFeeBtn');
+  if (cancelBtn) {
+    cancelBtn.onclick = () => {
+      document.querySelector('#appendExtraFeeForm').style.display = 'none';
+    };
+  }
+
+  const confirmBtn = document.querySelector('#confirmAppendFeeBtn');
+  if (confirmBtn) {
+    confirmBtn.onclick = async () => {
+      const name = document.querySelector('#appendExtraFeeForm .fee-name').value.trim();
+      const amount = Number(document.querySelector('#appendExtraFeeForm .fee-amount').value) || 0;
+
+      if (!name) {
+        toast('请输入费用名称');
+        return;
+      }
+      if (amount <= 0) {
+        toast('请输入有效金额');
+        return;
+      }
+
+      try {
+        await api.addExtraFee(rentalId, [{ name, amount }]);
+        toast('附加费用已追加');
+        await loadData();
+        showRentalDetail(rentalId);
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+  }
+}
+
+function closeRentalDetail() {
+  document.querySelector('#rentalDetailModal').classList.remove('active');
+}
+
+function printRental(rentalId) {
+  const rental = state.rentals.find((r) => r.id === rentalId);
+  if (!rental) return;
+
+  const isReturned = rental.status === 'returned';
+  const extraFees = rental.extraFees || [];
+
+  document.querySelector('#printMeta').innerHTML = `
+    <div><span>订单号：</span><strong>${rental.orderNo}</strong></div>
+    <div><span>开单日期：</span>${new Date(rental.createdAt).toLocaleDateString('zh-CN')}</div>
+    <div><span>剧组：</span>${rental.crewName}</div>
+    <div><span>场景：</span>${rental.sceneName}</div>
+    <div><span>联系人：</span>${rental.contactName}</div>
+    <div><span>电话：</span>${rental.contactPhone}</div>
+    <div><span>租期：</span>${rental.startDate} 至 ${rental.endDate}</div>
+  `;
+
+  let itemsHtml = `
+    <table class="print-table">
+      <thead>
+        <tr>
+          <th>道具名称</th>
+          <th>数量</th>
+          <th>日租金</th>
+          <th>租期(天)</th>
+          <th>租金小计</th>
+          <th>押金</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rental.items
+          .map(
+            (item) => `
+          <tr>
+            <td>${item.propName}</td>
+            <td>${item.quantity}</td>
+            <td>${money(item.dailyRate)}</td>
+            <td>${item.days}</td>
+            <td>${money(item.rentAmount)}</td>
+            <td>${money(item.depositAmount)}</td>
+          </tr>
+        `
+          )
+          .join('')}
+      </tbody>
+    </table>
+  `;
+
+  let extraFeesHtml = '';
+  if (extraFees.length) {
+    extraFeesHtml = `
+      <div class="print-section">
+        <h3>附加费用</h3>
+        <table class="print-table">
+          <thead>
+            <tr>
+              <th>费用名称</th>
+              <th>金额</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${extraFees
+              .map(
+                (fee) => `
+              <tr>
+                <td>${fee.name}</td>
+                <td>${money(fee.amount)}</td>
+              </tr>
+            `
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  const totalHtml = `
+    <div class="print-summary">
+      <div><span>租金合计：</span><span class="money">${money(rental.rentTotal)}</span></div>
+      ${extraFees.length ? `<div><span>附加费用合计：</span><span class="money">${money(rental.extraFeesTotal)}</span></div>` : ''}
+      <div class="grand-total"><span>订单总计：</span><strong class="money">${money(rental.grandTotal || rental.rentTotal)}</strong></div>
+      <div><span>押金合计：</span><span class="money">${money(rental.depositTotal)}</span></div>
+    </div>
+  `;
+
+  document.querySelector('#printContent').innerHTML = itemsHtml + extraFeesHtml + totalHtml;
+  document.querySelector('#printDate').textContent = `打印日期：${new Date().toLocaleString('zh-CN')}`;
+
+  const printView = document.querySelector('#printView');
+  printView.classList.add('active');
+  window.print();
+  printView.classList.remove('active');
+}
+
+function bindModalEvents() {
+  document.querySelector('#closeModalBtn').addEventListener('click', closeRentalDetail);
+  document.querySelector('#rentalDetailModal').addEventListener('click', (event) => {
+    if (event.target.id === 'rentalDetailModal') {
+      closeRentalDetail();
+    }
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      closeRentalDetail();
+    }
+  });
+}
+
 function bindForms() {
   document.querySelector('#refreshBtn').addEventListener('click', loadData);
   document.querySelector('#propForm').addEventListener('submit', (event) => {
@@ -297,5 +695,7 @@ function bindForms() {
 }
 
 bindNavigation();
+bindExtraFeesEvents();
+bindModalEvents();
 bindForms();
 loadData().catch((error) => toast(error.message));
